@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useInventoryPage } from '../ui/useInventoryPage'
+import { ListCount, PageNavigation, PageSize } from './ListControls'
+import { countUnit } from '../i18n/messages'
 import type { AppraisalCharm, CheckerCatalog, InventoryProfile, ProfileIssues } from '../domain'
 import { indexAppraisals } from '../domain/comparison'
 import { useLocale } from '../i18n/context'
@@ -20,7 +23,7 @@ type Props = {
 }
 
 function CharmDetails({ item, catalog }: { item: AppraisalCharm, catalog: CheckerCatalog }) {
-  const { locale, t } = useLocale()
+  const { locale } = useLocale()
   return (
     <div className="item-details">
       <h4>{item.label || item.instance_id}</h4>
@@ -28,7 +31,7 @@ function CharmDetails({ item, catalog }: { item: AppraisalCharm, catalog: Checke
       <div className="item-meta">
         <span className="badge">RARE {item.rarity}</span>
         <span className="badge">{slotText(item.slots, locale)}</span>
-        <span>{item.quantity}{t('個')}</span>
+        <span>{item.quantity}{countUnit(locale, '個', item.quantity)}</span>
         {item.label && <span className="item-id">{item.instance_id}</span>}
       </div>
     </div>
@@ -51,15 +54,31 @@ export function AppraisalInventory(props: Props) {
     return true
   })
 
+  const { page, heading } = useInventoryPage(items.length)
+  const search = useRef<HTMLInputElement>(null)
+  const rows = useRef<HTMLDivElement>(null)
+  const focusAfterFavorite = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const index = focusAfterFavorite.current
+    focusAfterFavorite.current = null
+    if (index === null || document.activeElement !== document.body) return
+    const buttons = rows.current?.querySelectorAll<HTMLButtonElement>('.favorite:enabled')
+    const next = buttons?.[index - page.start] ?? buttons?.[buttons.length - 1] ?? heading.current
+    next?.focus()
+  })
+
   return (
     <>
-      <div className="filter-bar">
+      <div className="top-fields">
         <label className="search-field">{t('鑑定護石を検索')}
-          <input type="search" value={query} placeholder={t('ラベル・個体ID・スキル名')}
-            onChange={(event) => onQuery(event.target.value)} />
+          <input ref={search} type="search" value={query} placeholder={t('ラベル・個体ID・スキル名')}
+            onChange={(event) => { page.first(); onQuery(event.target.value) }} />
         </label>
+        <PageSize page={page} />
+      </div>
+      <div className="appraisal-filter">
         <label>{t('表示する護石')}
-          <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+          <select value={filter} onChange={(event) => { page.first(); setFilter(event.target.value) }}>
             <option value="all">{t('すべて')}</option>
             <option value="favorites">{t('お気に入り')}</option>
             <option value="duplicates">{t('同じ性能の護石')}</option>
@@ -69,11 +88,11 @@ export function AppraisalInventory(props: Props) {
         <button className="primary" disabled={disabled} onClick={() => onEdit()}>{t('＋ 鑑定護石を登録')}</button>
       </div>
       <div className="list-meta">
-        <h3>{t('鑑定護石')}</h3>
-        <span role="status">{items.length} / {profile.appraisal_charms.length}{t(' 個体')}</span>
+        <h3 id="inventory-list" tabIndex={-1} ref={heading}>{t('鑑定護石')}</h3>
+        <ListCount page={page} matched={items.length} total={profile.appraisal_charms.length} unit="個体" />
       </div>
-      <div className="item-list">
-        {items.map((item) => {
+      <div className="item-list" ref={rows}>
+        {items.slice(page.start, page.end).map((item, index) => {
           const name = item.label || item.instance_id
           const issue = issues.get(item.instance_id)
           const favorite = favorites.has(item.instance_id)
@@ -81,7 +100,12 @@ export function AppraisalInventory(props: Props) {
             <article className="inventory-row appraisal-row" key={item.instance_id}>
               <button className="favorite" type="button" aria-pressed={favorite}
                 aria-label={t('{0}のお気に入り', name)} disabled={disabled}
-                onClick={() => props.onFavorite(item.instance_id, !favorite)}>
+                onClick={(event) => {
+                  if (filter === 'favorites' && event.currentTarget === document.activeElement) {
+                    focusAfterFavorite.current = page.start + index
+                  }
+                  props.onFavorite(item.instance_id, !favorite)
+                }}>
                 <span aria-hidden="true">{favorite ? '★' : '☆'}</span>
               </button>
               <div>
@@ -108,11 +132,17 @@ export function AppraisalInventory(props: Props) {
           {profile.appraisal_charms.length ? (
             <>
               <p>{t('条件に一致する鑑定護石はありません。')}</p>
-              <button type="button" onClick={() => { setFilter('all'); onQuery('') }}>{t('絞り込みを解除')}</button>
+              <button type="button" onClick={() => {
+                page.first()
+                setFilter('all')
+                onQuery('')
+                search.current?.focus()
+              }}>{t('絞り込みを解除')}</button>
             </>
           ) : t('鑑定護石はまだ登録されていません。ゲーム内で確認した能力を登録してください。')}
         </div>
       )}
+      <PageNavigation page={page} />
       {targetId && (
         <Modal title={t('鑑定護石の比較')} onClose={() => setTargetId(null)}>
           {!result ? <p role="alert">{t('選択した護石を確認できません。閉じて選び直してください。')}</p> : (

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { CheckerCatalog, InventoryProfile } from '../domain'
 import type { Marks, previewCheckerImport } from '../domain/marks'
 import { useLocale } from '../i18n/context'
+import { countUnit } from '../i18n/messages'
 import { localizedProfileWarnings } from '../i18n/warnings'
 import { Modal } from './Modal'
 
@@ -28,9 +29,9 @@ export function ImportDialog({ preview, catalog, hasMarks, recovery, stale, disa
     <Modal title={t('バックアップの取込確認')} onClose={onClose}>
       <p>{t('バックアップの更新日時：')}{preview.imported.updated_at}</p>
       <dl className="preview-counts">
-        <dt>{t('装飾品')}</dt><dd>{preview.counts.decorations}{t('種類')}</dd>
-        <dt>{t('固定護石')}</dt><dd>{preview.counts.fixed_charms}{t('種類')}</dd>
-        <dt>{t('鑑定護石')}</dt><dd>{preview.counts.appraisal_charms}{t('個体')}</dd>
+        <dt>{t('装飾品')}</dt><dd>{preview.counts.decorations}{countUnit(locale, '種類', preview.counts.decorations)}</dd>
+        <dt>{t('固定護石')}</dt><dd>{preview.counts.fixed_charms}{countUnit(locale, '種類', preview.counts.fixed_charms)}</dd>
+        <dt>{t('鑑定護石')}</dt><dd>{preview.counts.appraisal_charms}{countUnit(locale, '個体', preview.counts.appraisal_charms)}</dd>
       </dl>
       {preview.extended && (
         <p>{t('0個で確認 {0}種類、お気に入り {1}個体',
@@ -54,7 +55,7 @@ export function ImportDialog({ preview, catalog, hasMarks, recovery, stale, disa
       )}
       {target && (
         <p role="status">
-          {t('変更対象：')}{preview.changes[mode]}{t('件')}
+          {t('変更対象：')}{preview.changes[mode]}{countUnit(locale, '件', preview.changes[mode])}
           {(hasMarks || preview.extended) && t('、確認情報の変更 {0}件', preview.markChanges[mode])}
         </p>
       )}
@@ -64,11 +65,15 @@ export function ImportDialog({ preview, catalog, hasMarks, recovery, stale, disa
       {merge && preview.conflicts.length > 0 && (
         <div className="notice error">
           <strong>{t('個体IDの能力が衝突しているため統合できません。')}</strong>
+          <p>{t('いったんキャンセルし、下記の個体の能力を確認してから、正しいバックアップを選び直してください。')}</p>
           <ul>{preview.conflicts.map((conflict) => <li key={conflict}>{conflict}</li>)}</ul>
         </div>
       )}
       {merge && preview.marksOverflow && (
-        <p role="alert" className="notice error">{t('統合後の確認情報が件数上限を超えるため、統合できません。')}</p>
+        <div role="alert" className="notice error">
+          <p>{t('統合後の確認情報が件数上限を超えるため、統合できません。')}</p>
+          <p>{t('キャンセルして現在の確認情報付きJSONを保存してください。元のファイルを残し、確認情報やお気に入りを減らしてから再度統合してください。')}</p>
+        </div>
       )}
       {stale && <p className="notice error" role="alert">
         {t('プレビュー後に所持情報が更新されました。閉じてJSONを読み込み直してください。')}

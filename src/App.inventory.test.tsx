@@ -1,19 +1,33 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { ImportDialog } from './components/ImportDialog'
 import { exportProfile, MAX_CATALOG_BYTES } from './domain'
-import { emptyMarks, exportCheckerBackup, markedProfile } from './domain/marks'
+import { emptyMarks, exportCheckerBackup, markedProfile, previewCheckerImport } from './domain/marks'
 import { LOCALE_STORAGE_KEY } from './i18n/locale'
 import { createInventoryStore, INVENTORY_STORAGE_KEY, MARKS_STORAGE_KEY } from './storage'
 import { syntheticAppraisal, syntheticCatalog, syntheticProfile } from './test/domain-fixtures'
 import * as download from './ui/download'
 
-function mount(profile = syntheticProfile(), catalog = syntheticCatalog()) {
+function mount(profile = syntheticProfile(), catalog = syntheticCatalog(), names: Record<string, string> = {}) {
   localStorage.setItem(INVENTORY_STORAGE_KEY, exportProfile(profile))
   const store = createInventoryStore({ storage: localStorage, locks: null })
   const catalogLoader = { load: async () => ({ status: 'ready' as const, catalog }), dispose: () => {} }
-  const view = render(<App store={store} catalogLoader={catalogLoader} />)
+  const namesLoader = async () => ({
+    schema_version: 1 as const, locale: 'en' as const, names: { skills: {}, equipment: {}, decorations: names },
+  })
+  const view = render(<App store={store} catalogLoader={catalogLoader} namesLoader={namesLoader} />)
   return { store, ...view }
+}
+
+// One full page plus one synthetic row exercises the last-page boundary.
+function pagedCatalog() {
+  const catalog = syntheticCatalog()
+  const sample = catalog.decorations[0]!
+  for (let index = 3; index <= 21; index++) {
+    catalog.decorations.push({ ...sample, decoration_id: 'test:page-' + index, display_name: '試験珠' + index })
+  }
+  return catalog
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
@@ -26,6 +40,149 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); history.replace
 afterEach(() => { vi.restoreAllMocks(); history.replaceState(null, '', '/') })
 
 describe('inventory workflows', () => {
+  it('places service navigation, usage and catalog counts in the simulator-style header', async () => {
+    mount()
+    await ready()
+    const header = within(screen.getByRole('banner'))
+    expect(header.getByRole('heading', { level: 1 })).toHaveTextContent('MHWILDS 所持品チェッカー')
+    expect(header.getByRole('combobox', { name: '言語 / Language' })).toHaveValue('ja')
+    const services = within(header.getByRole('navigation', { name: 'サービス' }))
+    expect(services.getByRole('link', { name: 'スキルシミュレーターへ' })).toHaveAttribute('href')
+    expect(services.getByRole('link', { name: '一覧へ' })).toHaveAttribute('href', '#inventory-list')
+    expect(screen.getByRole('heading', { name: '装飾品' })).toHaveAttribute('id', 'inventory-list')
+    expect(header.getByRole('list')).toHaveTextContent('所持品を考慮する')
+    expect(header.getByText('カタログの収録数').parentElement).toHaveTextContent('装飾品 2 / 固定護石 1 / 鑑定パターン 2')
+    expect(button('装飾品')).toHaveAccessibleDescription(/1.*2.*合計 2個/)
+    expect(button('固定護石')).toHaveAccessibleDescription(/1.*1.*合計 3個/)
+    expect(button('鑑定護石')).toHaveAccessibleDescription(/1.*合計 1個/)
+    fireEvent.change(header.getByLabelText('言語 / Language'), { target: { value: 'en' } })
+    expect(header.getByRole('list')).toHaveTextContent('Use owned inventory')
+    await screen.findByRole('heading', { name: 'Decorations' })
+    expect(button('Appraisal charms')).toHaveAccessibleDescription('1 instance 1 total')
+    click('Appraisal charms')
+    expect(screen.getByText('1 / 1 instance')).toBeInTheDocument()
+    expect(screen.getByText('1 item')).toBeInTheDocument()
+  })
+
+  it('keeps focus on the next zero confirmation, restores it after undo and returns to search on reset', async () => {
+    mount({ ...syntheticProfile(), decorations: [] })
+    await ready()
+    fireEvent.change(screen.getByLabelText('並び順'), { target: { value: 'catalog' } })
+    fireEvent.change(screen.getByLabelText('所持状態'), { target: { value: 'unchecked' } })
+    const first = '試験攻撃珠を0個で確認'
+    const second = 'test:defense-jewelを0個で確認'
+    act(() => button(first).focus())
+    click(first)
+    await saved()
+    expect(button(second)).toHaveFocus()
+    act(() => button('直前の入力を戻す').focus())
+    click('直前の入力を戻す')
+    await saved()
+    expect(screen.getByRole('textbox', { name: '試験攻撃珠の所持数' })).toHaveFocus()
+    act(() => button(first).focus())
+    click(first)
+    await saved()
+    click(second)
+    await saved()
+    expect(button('絞り込みを解除')).toHaveFocus()
+    click('絞り込みを解除')
+    expect(screen.getByRole('searchbox')).toHaveFocus()
+  })
+
+  it('pages after sorting and filtering and includes off-page inventory in summaries and searches', async () => {
+    const { store } = mount(syntheticProfile(), pagedCatalog())
+    await screen.findByLabelText('並び順')
+    fireEvent.change(screen.getByLabelText('並び順'), { target: { value: 'catalog' } })
+    const size = screen.getByLabelText('表示件数')
+    expect(size).toHaveValue('20')
+    expect(screen.getAllByRole('article')).toHaveLength(20)
+    expect(screen.getByText('1〜20 / 21種類')).toBeInTheDocument()
+    click('次のページ')
+    expect(screen.getByRole('heading', { name: '装飾品' })).toHaveFocus()
+    expect(screen.getAllByRole('article')).toHaveLength(1)
+    expect(screen.getByText('21件目 / 21種類')).toBeInTheDocument()
+    click('試験珠21を1個増やす')
+    await saved()
+    expect(store.read().profile?.decorations).toContainEqual({ decoration_id: 'test:page-21', quantity: 1 })
+    expect(button('装飾品')).toHaveAccessibleDescription(/2.*21.*合計 3個/)
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: '試験攻撃珠' } })
+    expect(screen.getByRole('heading', { name: '試験攻撃珠' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('ページを選択')).toBeNull()
+    fireEvent.change(search, { target: { value: '' } })
+    expect(screen.getByLabelText('ページを選択')).toHaveValue('0')
+    fireEvent.change(size, { target: { value: '0' } })
+    expect(screen.getAllByRole('article')).toHaveLength(21)
+    expect(screen.getByLabelText('試験珠21の所持数')).toHaveValue('1')
+  })
+
+  it('focuses the adjacent item if a filtered confirmation removes the entire last page', async () => {
+    mount({ ...syntheticProfile(), decorations: [] }, pagedCatalog())
+    await screen.findByLabelText('並び順')
+    fireEvent.change(screen.getByLabelText('並び順'), { target: { value: 'catalog' } })
+    fireEvent.change(screen.getByLabelText('所持状態'), { target: { value: 'unchecked' } })
+    fireEvent.change(screen.getByLabelText('ページを選択'), { target: { value: '1' } })
+    act(() => button('試験珠21を0個で確認').focus())
+    click('試験珠21を0個で確認')
+    await saved()
+    expect(button('試験珠20を0個で確認')).toHaveFocus()
+    act(() => button('直前の入力を戻す').focus())
+    click('直前の入力を戻す')
+    await saved()
+    expect(screen.getByLabelText('試験珠21の所持数')).toHaveFocus()
+  })
+
+  it('retains an active draft when translated names move it across the page boundary', async () => {
+    const catalog = pagedCatalog()
+    catalog.decorations.forEach((item, index) => { item.display_name = 'A' + String(index).padStart(2, '0') })
+    const { store } = mount(syntheticProfile(), catalog, { 'test:attack-jewel': 'Z translated' })
+    const input = await screen.findByLabelText('A00の所持数')
+    act(() => input.focus())
+    fireEvent.change(input, { target: { value: '4' } })
+    vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, window.innerHeight + 10, 64, 48))
+    input.scrollIntoView = vi.fn()
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key: LOCALE_STORAGE_KEY, newValue: 'en' })))
+    expect(await screen.findByLabelText('Quantity owned: Z translated')).toBe(input)
+    expect(input).toHaveFocus()
+    expect(input.scrollIntoView).toHaveBeenCalled()
+    expect(input).toHaveValue('4')
+    expect(store.read().profile?.decorations[0]?.quantity).toBe(2)
+    act(() => input.blur())
+    await screen.findByText('Saved in this browser')
+    expect(screen.getByLabelText('Select page')).toHaveValue('1')
+    expect(store.read().profile?.decorations[0]?.quantity).toBe(4)
+  })
+
+  it('moves focus after removing the last visible favorite', async () => {
+    mount()
+    await ready()
+    click('鑑定護石')
+    const favorite = button('個人用ラベルのお気に入り')
+    fireEvent.click(favorite)
+    await saved()
+    fireEvent.change(screen.getByLabelText('表示する護石'), { target: { value: 'favorites' } })
+    act(() => favorite.focus())
+    fireEvent.click(favorite)
+    await saved()
+    expect(screen.getByRole('heading', { name: '鑑定護石' })).toHaveFocus()
+    click('絞り込みを解除')
+    expect(screen.getByRole('searchbox')).toHaveFocus()
+  })
+
+  it('explains how to recover from an over-limit merge without losing the original backup', () => {
+    const profile = syntheticProfile()
+    const catalog = syntheticCatalog()
+    const preview = previewCheckerImport(exportProfile(profile), profile, emptyMarks(), catalog)
+    render(<ImportDialog preview={{ ...preview, merge: null, marksOverflow: true }} catalog={catalog}
+      hasMarks recovery={false} stale={false} disabled={false} onClose={vi.fn()} onApply={vi.fn()} />)
+    expect(button('統合して保存')).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('元のファイルを残し')
+    expect(screen.getByRole('alert')).toHaveTextContent('確認情報付きJSONを保存')
+    fireEvent.click(screen.getByLabelText('バックアップで全体を置換'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(button('全体を置換して保存')).toBeEnabled()
+  })
+
   it('offers only skills and levels found in rolls, warns about duplicates and accepts whole full-width counts', async () => {
     const { store } = mount()
     await ready()

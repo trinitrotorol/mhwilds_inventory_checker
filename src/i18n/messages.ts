@@ -1,7 +1,25 @@
 import type { Locale } from './locale'
 
 export const english: Record<string, string> = {
-  '同じ性能の護石がすでに{0}個体あります。別の個体として保存できます。': 'You already have {0} equivalent charms. You can save this as a separate instance.',
+  '所持品管理': 'Inventory management',
+  'サービス': 'Tools',
+  'スキルシミュレーターへ': 'Open skill simulator',
+  '一覧へ': 'Go to list',
+  '所持数はこのブラウザに自動保存': 'Quantities are saved automatically in this browser.',
+  'シミュレーターで「所持品を考慮する」を選ぶと、手持ちの範囲で検索できます': 'Select “Use owned inventory” in the simulator to search with the items you own.',
+  'カタログの収録数': 'Catalog totals',
+  '鑑定パターン': 'Appraisal patterns',
+  '装飾品・護石': 'Decorations and charms',
+  '保存と復元': 'Backup and restore',
+  '表示件数': 'Items per page',
+  '全件': 'All items',
+  '一覧のページ切り替え': 'Inventory pages',
+  '前のページ': 'Previous page',
+  '次のページ': 'Next page',
+  'ページを選択': 'Select page',
+  'いったんキャンセルし、下記の個体の能力を確認してから、正しいバックアップを選び直してください。': 'Cancel, check the abilities of the charms listed below, and choose the correct backup.',
+  'キャンセルして現在の確認情報付きJSONを保存してください。元のファイルを残し、確認情報やお気に入りを減らしてから再度統合してください。': 'Cancel and save a full backup of your current inventory. Keep the original files, remove some confirmations or favorites, then try merging again.',
+  '同じ性能の護石がすでに{0}個体あります。別の個体として保存できます。': 'Matching charms already saved: {0}. You can save this as a separate instance.',
   'スキル{0}個': '{0} skills',
   'パターンを選ぶか、スキルを追加してください。': 'Select a pattern or add a skill.',
   '確認情報だけを初期化': 'Reset only confirmations and favorites',
@@ -14,7 +32,7 @@ export const english: Record<string, string> = {
   'バックアップ': 'Backup',
   '絞り込み': 'Filters',
   '未確認': 'Unchecked',
-  '未所持・未確認': 'Not owned or unchecked',
+  '未所持・未確認': 'Zero or unchecked',
   '未所持（確認済み）': 'Confirmed zero',
   '未確認 {0}種類': '{0} unchecked',
   '作成済み': 'Crafted',
@@ -28,8 +46,8 @@ export const english: Record<string, string> = {
   '並び順': 'Sort by',
   '名前順': 'Name',
   'カタログ掲載順': 'Catalog order',
-  '所持数が多い順': 'Quantity, highest first',
-  'スロットが大きい順': 'Slot level, highest first',
+  '所持数が多い順': 'Highest count first',
+  'スロットが大きい順': 'Largest slots first',
   '未確認は所持数を入力していない装飾品です。検索では0個として扱います。': 'Unchecked decorations have no recorded quantity. Search treats them as zero.',
   '作成した段階の護石に所持数を入力します。別の段階の所持数は変わりません。': 'Record the quantity for each crafted charm tier separately. Other tiers stay unchanged.',
   '表示する護石': 'Show charms',
@@ -188,6 +206,13 @@ const validationReasons: Record<string, string> = {
   'string of at most 200 characters required': '200文字以内の文字列が必要です', 'file exceeds safety size limit': 'ファイルが安全上のサイズ上限を超えています',
   'JSON depth exceeds safety limit': 'JSONの入れ子が安全上の上限を超えています', 'invalid JSON': 'JSONの形式が不正です',
 }
+const singularUnits = { '個体': ' instance', '個': ' item', '種類': ' type', '件': ' entry' }
+
+export function countUnit(locale: Locale, unit: keyof typeof singularUnits, count?: number) {
+  if (locale === 'ja') return unit
+  return count === 1 ? singularUnits[unit] : english[unit]!
+}
+
 export function translate(locale: Locale, message: string, ...values: (string | number)[]): string {
   if (Object.hasOwn(english, message)) return format(locale === 'en' ? english[message]! : message, values)
   const original = originals.get(message)

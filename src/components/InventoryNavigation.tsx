@@ -1,5 +1,6 @@
 import type { CheckerCatalog, InventoryProfile } from '../domain'
 import { useLocale } from '../i18n/context'
+import { countUnit } from '../i18n/messages'
 import { serviceRoutes } from '../routes'
 import type { InventoryKind, inventorySummary } from '../ui/selectors'
 
@@ -20,26 +21,39 @@ export function ItemSymbol({ kind }: { kind: InventoryKind }) {
   )
 }
 
-export function SiteHeader() {
+export function SiteHeader({ catalog }: { catalog: CheckerCatalog | null }) {
   const { t, locale, setLocale } = useLocale()
-  const routes = serviceRoutes()
+  const { simulator } = serviceRoutes()
   return (
     <header className="site-header">
-      <a className="brand" href={routes.checker} aria-label={t('MHWILDS 所持品チェッカー ホーム')}>
-        <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
-          <path fill="currentColor" d="m20 0 19 20-19 20L1 20Z" />
-          <path fill="none" stroke="white" strokeWidth="2" d="m10 20 10-11 10 11-10 11-10-11Zm5 0 5-5 5 5-5 5-5-5Z" />
-        </svg>
-        <span>MHWILDS<small>INVENTORY CHECKER</small></span>
-      </a>
-      <label className="language-select">
-        <span>言語 / Language</span>
-        <select value={locale} onChange={(event) => setLocale(event.target.value === 'en' ? 'en' : 'ja')}>
-          <option value="ja" lang="ja">日本語</option>
-          <option value="en" lang="en">English</option>
-        </select>
-      </label>
-      <a className="sim-link" href={routes.simulator}>{t('スキルシミュレーター ')}<span aria-hidden="true">↗</span></a>
+      <div className="header-content">
+        <p className="eyebrow">{t('所持品管理')}</p>
+        <h1>{t('MHWILDS 所持品チェッカー')}</h1>
+        <div className="field language-control">
+          <label htmlFor="ui-locale">言語 / Language</label>
+          <select id="ui-locale" value={locale}
+            onChange={(event) => setLocale(event.currentTarget.value === 'en' ? 'en' : 'ja')}>
+            <option value="ja" lang="ja">日本語</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </div>
+        <nav aria-label={t('サービス')}>
+          <a href={simulator}>{t('スキルシミュレーターへ')}</a>
+          {catalog && <a href="#inventory-list">{t('一覧へ')}</a>}
+        </nav>
+        <ul className="lead">
+          <li>{t('所持数はこのブラウザに自動保存')}</li>
+          <li>{t('シミュレーターで「所持品を考慮する」を選ぶと、手持ちの範囲で検索できます')}</li>
+        </ul>
+        {catalog && (
+          <p className="catalog-counts">
+            <span className="visually-hidden">{t('カタログの収録数')}</span>
+            <span>{t('装飾品')} {catalog.decorations.length}</span>
+            {' / '}<span>{t('固定護石')} {catalog.fixed_charms.length}</span>
+            {' / '}<span>{t('鑑定パターン')} {catalog.appraisal_charm_patterns.length}</span>
+          </p>
+        )}
+      </div>
     </header>
   )
 }
@@ -53,7 +67,7 @@ type Props = {
 }
 
 export function CategoryNavigation({ catalog, profile, summary, category, onChange }: Props) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const groups = [
     { kind: 'decorations', label: t('装飾品'), owned: summary?.decorations,
       total: catalog?.decorations.length, quantity: summary?.decorationTotal },
@@ -67,12 +81,15 @@ export function CategoryNavigation({ catalog, profile, summary, category, onChan
     <nav className="category-nav" aria-label={t('所持品カテゴリ')}>
       {groups.map(({ kind, label, owned, total, quantity }) => (
         <button key={kind} type="button" aria-current={category === kind ? 'page' : undefined}
-          aria-label={label} aria-describedby={`count-${kind}`} onClick={() => onChange(kind)}>
+          aria-label={label} aria-describedby={`count-${kind} total-${kind}`} onClick={() => onChange(kind)}>
           <span className="category-label"><ItemSymbol kind={kind} />{label}</span>
-          <span id={`count-${kind}`} className="category-count">
-            <strong>{owned ?? '—'}</strong>
-            {kind === 'appraisal_charms' ? t('個体') : <> / {total ?? '—'}<span className="count-unit">{t(' 種類')}</span></>}
-            <span className="category-total">{t('合計 {0}個', quantity ?? '—')}</span>
+          <span className="category-count">
+            <span id={`count-${kind}`} className="category-owned">
+              <strong>{owned ?? '—'}</strong>
+              {kind === 'appraisal_charms' ? countUnit(locale, '個体', owned)
+                : <> / {total ?? '—'}<span className="count-unit">{countUnit(locale, '種類', total)}</span></>}
+            </span>
+            <span id={`total-${kind}`} className="category-total">{t('合計 {0}個', quantity ?? '—')}</span>
           </span>
         </button>
       ))}

@@ -21,6 +21,7 @@ import { useLocale } from './i18n/context'
 import { loadEnglishNames, localizeCatalog } from './i18n/names'
 import type { EnglishNames } from './i18n/names'
 import { ImportDialog } from './components/ImportDialog'
+import { serviceRoutes } from './routes'
 
 type CatalogLoader = ReturnType<typeof createCatalogLoader>
 type ImportPreview = ReturnType<typeof previewCheckerImport>
@@ -180,21 +181,9 @@ function InventoryApp({ store: providedStore, catalogLoader: providedLoader, nam
 
   return <>
     <a className="skip-link" href="#inventory-content">{t("所持品の入力へ移動")}</a>
-    <SiteHeader />
-    <main className="page-shell">{locale === 'en' && namesUnavailable && <p className="notice warning" role="status">{t("翻訳名を読み込めませんでした。元の名前を表示しています。")}</p>}
-      <section className="hero" aria-labelledby="page-title">
-        <h1 id="page-title">{t('所持品チェッカー')}</h1>
-        <div className="save-status" role="status">
-          <span className={`status-dot ${inventory.saveState !== 'saved' || needsRecovery ? 'attention' : ''}`} aria-hidden="true" />
-          {inventory.saveState === 'saving' ? t('保存中…')
-            : inventory.saveState === 'conflict' ? t('保存競合・未保存')
-            : inventory.saveState === 'unsaved' ? t('未保存の変更あり')
-            : needsRecovery ? t('保存データを確認してください')
-            : inventory.loaded.status === 'unavailable' ? t('保存領域を利用できません')
-            : inventory.profile ? t('このブラウザに保存済み') : t('変更は自動保存されます')}
-        </div>
-        <a className="backup-link" href="#backup">{t('バックアップ')}</a>
-      </section>
+    <SiteHeader catalog={catalog} />
+    <main className="main-content" id="main-content">
+      {locale === 'en' && namesUnavailable && <p className="notice warning" role="status">{t("翻訳名を読み込めませんでした。元の名前を表示しています。")}</p>}
       {inventory.error && <div className="notice warning" role="alert"><p>{t(inventory.error)}</p><button onClick={() => setDialog({ kind: 'reload', revision: inventory.revision })} disabled={inventory.saveState === 'saving'}>{t("最新の保存データを読み込む")}</button></div>}
       {inventory.loaded.status === 'corrupt' && <div className="notice error" role="alert"><strong>{t("保存データを読み込めません。元のデータは保持されています。")}</strong><p>{t("破損または未対応の形式です。下のバックアップ欄で元データを退避し、JSONの復元または明示的な初期化を行ってください。")}</p></div>}
       {inventory.loaded.status === 'unavailable' && <p className="notice error" role="alert">{t("このブラウザでは保存領域を利用できません。ブラウザのプライバシー設定を確認してください。")}</p>}
@@ -213,8 +202,25 @@ function InventoryApp({ store: providedStore, catalogLoader: providedLoader, nam
       {catalog && inventory.profile && profile.catalog_revision !== catalog.revision && <div className="notice warning"><p>{t("保存時と現在のカタログの版が異なります。現在のカタログにない所持品は削除せず保持しています。内容を確認して参照版を更新すると、現在の検索に利用できます。")}</p><button disabled={!editable} onClick={() => inventory.update((current) => ({ ...(current ?? emptyProfile), catalog_revision: catalog.revision }))}>{t("カタログ参照を更新")}</button></div>}
       {orphans.length > 0 && <details className="notice warning"><summary>{t("現在のカタログにない所持品 {0}種類を保持しています", orphans.length)}</summary><p>{t("現在の検索では利用できません。JSONバックアップには含まれます。")}</p><ul>{orphans.map((orphan) => <li key={orphan}>{t(orphan)}</li>)}</ul></details>}
       {appraisalIssues.length > 0 && <details className="notice warning"><summary>{t("現在のルールで利用できない鑑定護石 {0}個体を保持しています", appraisalIssues.length)}</summary><ul>{appraisalIssues.map((entry) => <li key={entry.instance_id}>{entry.instance_id}：{entry.validation.status === 'unverifiable' ? t("検証不能") : t("能力不一致")} — {entry.validation.issues.map((issue) => t(issue)).join(' ')}</li>)}</ul><p>{t("登録内容は保持され、JSONバックアップに含まれます。")}</p></details>}
-      <section className="inventory-panel" id="inventory-content" aria-labelledby="inventory-title" tabIndex={-1}>
-        <h2 className="visually-hidden" id="inventory-title">{t('所持品を登録')}</h2>
+      <section className="inventory-panel form-card" id="inventory-content" aria-labelledby="inventory-title" tabIndex={-1}>
+        <div className="section-heading inventory-heading">
+          <div>
+            <p className="section-kicker">{t('装飾品・護石')}</p>
+            <h2 id="inventory-title">{t('所持品を登録')}</h2>
+          </div>
+          <div className="inventory-tools">
+            <div className="save-status" role="status">
+              <span className={`status-dot ${inventory.saveState !== 'saved' || needsRecovery ? 'attention' : ''}`} aria-hidden="true" />
+              {inventory.saveState === 'saving' ? t('保存中…')
+                : inventory.saveState === 'conflict' ? t('保存競合・未保存')
+                : inventory.saveState === 'unsaved' ? t('未保存の変更あり')
+                : needsRecovery ? t('保存データを確認してください')
+                : inventory.loaded.status === 'unavailable' ? t('保存領域を利用できません')
+                : inventory.profile ? t('このブラウザに保存済み') : t('変更は自動保存されます')}
+            </div>
+            <a className="backup-link" href="#backup">{t('バックアップ')}</a>
+          </div>
+        </div>
         <CategoryNavigation category={category} onChange={setCategory} catalog={catalog}
           profile={profile} summary={summary} />
         {loading ? (
@@ -238,12 +244,13 @@ function InventoryApp({ store: providedStore, catalogLoader: providedLoader, nam
             filters={category === 'decorations' ? decorationFilters : fixedFilters}
             onFilter={category === 'decorations' ? setDecorationFilters : setFixedFilters}
             onQuantity={(...args) => updateQuantity(category, ...args)}
-            undo={lastEdit?.kind === category && lastEdit.revision === inventory.revision ? undoQuantity : null} />
+            undo={lastEdit?.kind === category && lastEdit.revision === inventory.revision
+              ? { id: lastEdit.id, apply: undoQuantity } : null} />
         )}
       </section>
-      <section className="backup-panel" id="backup" tabIndex={-1} aria-labelledby="backup-title">
+      <section className="backup-panel form-card" id="backup" tabIndex={-1} aria-labelledby="backup-title">
         <div>
-          <p className="section-kicker">BACKUP &amp; RESTORE</p>
+          <p className="section-kicker">{t('保存と復元')}</p>
           <h2 id="backup-title">{t('大切な所持情報をバックアップ')}</h2>
           <p className="muted">{t('データは端末・ブラウザ・サイトの保存領域ごとに管理されます。ブラウザのデータ削除や端末変更に備え、定期的にJSONを保存してください。所持品の編集とJSON処理はブラウザ内で完結します。')}</p>
           {hasMarks && <p className="muted">{t('通常のJSONには所持情報だけが入ります。0個の確認状況とお気に入りも残す場合は、確認情報付きJSONを保存してください。')}</p>}
@@ -274,7 +281,10 @@ function InventoryApp({ store: providedStore, catalogLoader: providedLoader, nam
         </div>
       </section>
       <details className="help-panel"><summary>{t("使い方・保存・連携について")}</summary><p className="muted">{t("装飾品と護石を登録すると、同じブラウザのスキルシミュレーターで所持情報を利用できます。")}</p><ol><li>{t("装飾品・固定護石の数量を入力します。0個は未所持です。固定護石も複数個の情報を保持します。")}</li><li>{t("鑑定護石はスキル名を選び、レベル・スロット・レア度を入力します。現在のルールに一致した個体を保存できます。")}</li><li>{t("上部のスキルシミュレーターへ移動し、「所持品を考慮する」を選ぶと、同じブラウザ内の所持情報を検索条件に利用します。")}</li><li>{t("カタログにないIDや検証できない護石は保存したまま警告します。現在の検索に適用できない場合があります。")}</li></ol><p>{t("JSONの統合は同じIDの所持数を加算せず、大きい方を採用します。同じ鑑定護石IDで能力が異なる場合は統合を中止します。別の個体IDは同じ能力でも別個体として扱います。")}</p><p>{t("保存競合やエラー時は未保存の内容をJSONで退避し、最新の保存データを読み込んでから統合してください。通常のJSONダウンロードに破損した元データは含まれません。")}</p></details>
-      <footer className="page-footer"><span>{t("MHWILDS 所持品チェッカー")}</span><details><summary>{t("カタログ・保存情報")}</summary><dl><dt>{t("カタログ版")}</dt><dd>{catalog?.revision ?? t("未取得")}</dd><dt>{t("生成日時")}</dt><dd>{catalog?.generated_at ?? '—'}</dd><dt>{t("保存形式")}</dt><dd>InventoryProfile v1</dd><dt>{t("プロフィールID")}</dt><dd>{inventory.profile?.profile_id ?? t("未登録")}</dd><dt>{t("最終更新")}</dt><dd>{inventory.profile?.updated_at ?? '—'}</dd></dl><button onClick={reloadCatalogData}>{t("カタログを再読込み")}</button></details></footer>
+      <footer className="page-footer">
+        <a href={serviceRoutes().checker} aria-label={t('MHWILDS 所持品チェッカー ホーム')}>{t('MHWILDS 所持品チェッカー')}</a>
+        <details><summary>{t("カタログ・保存情報")}</summary><dl><dt>{t("カタログ版")}</dt><dd>{catalog?.revision ?? t("未取得")}</dd><dt>{t("生成日時")}</dt><dd>{catalog?.generated_at ?? '—'}</dd><dt>{t("保存形式")}</dt><dd>InventoryProfile v1</dd><dt>{t("プロフィールID")}</dt><dd>{inventory.profile?.profile_id ?? t("未登録")}</dd><dt>{t("最終更新")}</dt><dd>{inventory.profile?.updated_at ?? '—'}</dd></dl><button onClick={reloadCatalogData}>{t("カタログを再読込み")}</button></details>
+      </footer>
     </main>
     {actionError && <p className="notice error" role="alert">{t(actionError)}</p>}
     {dialog?.kind === 'appraisal' && catalog && (
