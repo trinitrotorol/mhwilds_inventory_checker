@@ -1,5 +1,22 @@
 # Release readiness
 
+See [IC-002 through IC-012](ic-002-012.md) for the local validation record,
+catalog revision, search results and parent release checklist.
+
+The local checker branch passed `./scripts/npmw run verify` on 2026-12-31 UTC,
+with 168 tests across 21 isolated files, lint, type checking and a production
+build. Both the default and alternate base paths passed the build checks.
+The local production build shared a loopback origin with the published
+simulator from parent `a23240c4cdd0a6dd23d06d279f082c4e01127185`.
+The same required skill returned 20 candidates with three jewels, none
+with two, and 20 again when ownership restrictions were disabled.
+Returning to three and enabling restrictions restored all 20 results.
+The deployed simulator still uses checker `4a4fe98fcb867be2e7db01e0a853699a5c5d1c67`.
+The parent maintainer must pin the accepted checker SHA and run the combined
+build and browser smoke checks before release. This branch has not been deployed.
+
+## Earlier service-wide baseline
+
 Checker implementation is ready for integrated release verification. Publication
 is tracked in the parent repository's docs/service/ because only its fixed child
 gitlink and combined build can publish this service. Remote compute is disabled.

@@ -1,5 +1,10 @@
 # Progress
 
+For the later inventory-checker branch and the scope of its release checks,
+see [IC-002 through IC-012](ic-002-012.md).
+
+## Earlier integrated service project
+
 Started 2026-10-06 Asia/Tokyo. Both branches: `codex/service-end-to-end-20261006`.
 Baseline parent `0a633e221053d03a3d7faa2921e75cff6813bc24`; checker baseline
 `0f139df8087c1fbd98002c069c2d36cfc5b47e98` from remote main.
