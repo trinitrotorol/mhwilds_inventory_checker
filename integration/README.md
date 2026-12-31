@@ -37,10 +37,33 @@ quantity entries are omitted and IDs and skill contributions sort stably.
 Unknown catalog IDs and historically invalid/unverifiable appraisal charms
 remain readable and exportable. They are never silently deleted.
 
-The only normal storage key is `mhwilds.inventory.profile.v1`. Both apps must
+The shared inventory key remains `mhwilds.inventory.profile.v1`. Both apps must
 use `src/storage/index.ts`; neither components nor solvers directly access
 localStorage. `createInventoryStore` accepts injected storage, clock, ID
 generator, event target and Web Locks implementation.
+
+The checker stores confirmed zero decoration IDs and favorite appraisal instance
+IDs under `mhwilds.inventory.marks.v1`. This record is scoped by `profile_id`.
+The simulator continues to use `read()` and the existing v1 schemas. It does
+not need to parse or write the checker-only record. A marks-only change keeps
+the original profile bytes, including its timestamp.
+
+The editor uses `readEditor()` to obtain the two raw records, then supplies
+`{ value, expectedRaw }` as a third argument to `write` or `recover`. Both
+expected values are checked inside the existing lock. A synchronous profile
+write failure attempts to restore the previous marks. Local storage has no
+atomic multi-key commit, so a process crash can interrupt the two writes.
+After loading, the checker ignores marks for a different profile, drops
+favorites without an instance and gives a positive quantity precedence over a zero.
+Damaged marks can be archived and reset without clearing a healthy profile.
+
+An optional full checker backup contains `format` set to
+`mhwilds-checker-backup-v1`, a canonical `profile`, and `marks` with
+`schema_version`, `profile_id`, `zero_decorations` and `favorites`.
+The checker previews both this envelope and regular v1 profile files. The
+ordinary v1 backup and the search snapshot have no extra fields. Never pass
+the envelope or a backup to the solver. Use `toSearchInventory` to create
+the minimal snapshot after any required confirmation.
 
 `read()` returns `empty`, `ready`, `corrupt` or `unavailable` plus the raw value
 where readable. `write(profile, expectedRaw)` obtains a Web Lock, rereads the
