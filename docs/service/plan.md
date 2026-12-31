@@ -1,5 +1,8 @@
 # Service plan
 
+For the current checker-only work, see [IC-002 through IC-012](ic-002-012.md).
+The original service-wide milestones below cover both repositories.
+
 | Stage | Status | Evidence / next action |
 | --- | --- | --- |
 | S0 latest-state audit and isolation | verified | Fresh remote clones under parent's ignored `.build/service-workspaces`; original worktrees untouched |

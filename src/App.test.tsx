@@ -216,7 +216,7 @@ describe('Inventory checker', () => {
 
   it('retains the draft and offers a backup when quota prevents saving', async () => {
     const data = exportProfile(syntheticProfile())
-    const store = createInventoryStore({ storage: { getItem: () => data, setItem: () => { throw new DOMException('full', 'QuotaExceededError') } }, locks: null })
+    const store = createInventoryStore({ storage: { getItem: (key) => key === INVENTORY_STORAGE_KEY ? data : null, setItem: () => { throw new DOMException('full', 'QuotaExceededError') } }, locks: null })
     render(<App store={store} catalogLoader={{ load: async () => ({ status: 'ready', catalog: syntheticCatalog() }), dispose: () => undefined }} />)
     await loaded()
     fireEvent.click(screen.getByRole('button', { name: '試験攻撃珠を1個増やす' }))
