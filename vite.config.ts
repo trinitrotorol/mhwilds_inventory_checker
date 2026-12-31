@@ -3,6 +3,7 @@ import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 import { resolveBasePath, resolveSimBasePath } from './config/basePath'
+import { productionGuard } from './config/productionGuard'
 
 export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, process.cwd())
@@ -10,9 +11,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: resolveBasePath(environment.VITE_BASE_PATH),
-    plugins: [react()],
-  test: {
-    isolate: process.env.VITEST_REUSE_ENV !== '1',
+    plugins: [react(), productionGuard()],
+    test: {
+      isolate: process.env.VITEST_REUSE_ENV !== '1',
       maxWorkers: 1,
       pool: 'threads',
       environment: 'jsdom',
